@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import { getBackendUrl } from "@/lib/backend-url";
 import AdminShell from "./components/AdminShell";
 
 type AdminProfile = {
@@ -12,7 +13,7 @@ type AdminProfile = {
 async function getAdminProfile(
   token: string,
 ): Promise<AdminProfile | null> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = getBackendUrl();
 
   if (!apiUrl) {
     return { name: "Admin", email: "" };

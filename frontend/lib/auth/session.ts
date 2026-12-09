@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { getBackendUrl } from "@/lib/backend-url";
 
 // Nama cookie harus sama dengan TOKEN_KEY di app/api/backend/[...path]/route.ts
 const TOKEN_KEY = "agro_token";
@@ -9,7 +10,7 @@ const TOKEN_KEY = "agro_token";
 export async function destroySession(): Promise<void> {
   const store = await cookies();
   const token = store.get(TOKEN_KEY)?.value;
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = getBackendUrl();
 
   if (token && apiUrl) {
     try {

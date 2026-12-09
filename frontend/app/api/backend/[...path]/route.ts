@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import { getBackendUrl } from "@/lib/backend-url";
 
 // Nama cookie harus sama dengan TOKEN_KEY di app/admin/login/actions.ts,
 // lib/auth/session.ts, proxy.ts, dan app/admin/session-expired/route.ts
 const TOKEN_KEY = "agro_token";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 // Hanya endpoint backend yang memang dipakai frontend yang boleh diteruskan.
 // Mencegah route ini berubah menjadi proxy terbuka ke seluruh backend.
@@ -18,7 +17,8 @@ type RouteContext = { params: Promise<{ path: string[] }> };
  * Token tidak pernah bisa dibaca JavaScript di browser.
  */
 async function forward(request: NextRequest, context: RouteContext) {
-  if (!API_URL) {
+  const apiUrl = getBackendUrl();
+  if (!apiUrl) {
     return NextResponse.json(
       { message: "NEXT_PUBLIC_API_URL belum dikonfigurasi." },
       { status: 500 }
@@ -35,7 +35,7 @@ async function forward(request: NextRequest, context: RouteContext) {
     );
   }
 
-  const target = new URL(`${API_URL}${targetPath}`);
+  const target = new URL(`${apiUrl}${targetPath}`);
   target.search = request.nextUrl.search;
 
   const token = request.cookies.get(TOKEN_KEY)?.value;
