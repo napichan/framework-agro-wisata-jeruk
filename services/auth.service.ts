@@ -1,14 +1,14 @@
+import { getBackendUrl } from "@/lib/backend-url";
 import type { LoginPayload, LoginResponse } from "@/types/auth.types";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 /** Login admin ke backend, mengembalikan token + user yang siap dipakai cookie. */
 async function login(payload: LoginPayload): Promise<LoginResponse> {
-  if (!API_URL) {
+  const apiUrl = getBackendUrl();
+  if (!apiUrl) {
     throw new Error("NEXT_PUBLIC_API_URL belum dikonfigurasi.");
   }
 
-  const res = await fetch(`${API_URL}/api/admin/login`, {
+  const res = await fetch(`${apiUrl}/api/admin/login`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

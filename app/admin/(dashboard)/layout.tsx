@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import Sidebar from "./components/Sidebar";
-import Header from "./components/Header";
+import { getBackendUrl } from "@/lib/backend-url";
+import AdminShell from "./components/AdminShell";
 
 type AdminProfile = {
   name: string;
@@ -13,7 +13,7 @@ type AdminProfile = {
 async function getAdminProfile(
   token: string,
 ): Promise<AdminProfile | null> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+  const apiUrl = getBackendUrl();
 
   if (!apiUrl) {
     return { name: "Admin", email: "" };
@@ -25,8 +25,8 @@ async function getAdminProfile(
       cache: "no-store",
     });
 
-    // Token kedaluwarsa/dicabut: paksa login ulang.
-    if (res.status === 401) return null;
+    // Token kedaluwarsa/dicabut atau akun nonaktif/diblokir: paksa login ulang.
+    if (res.status === 401 || res.status === 403) return null;
 
     if (!res.ok) {
       return { name: "Admin", email: "" };
@@ -59,17 +59,15 @@ export default async function AdminDashboardLayout({
   const profile = await getAdminProfile(token);
 
   if (!profile) {
-    redirect("/admin/login");
+    // Lewat route handler agar cookie token yang sudah tidak valid dihapus
+    // lebih dulu; redirect langsung ke /admin/login akan dipantulkan balik
+    // oleh proxy ke /admin dan berujung ERR_TOO_MANY_REDIRECTS.
+    redirect("/admin/session-expired");
   }
 
   return (
-    <div className="flex h-screen overflow-hidden bg-neutral-50">
-      <Sidebar />
-
-      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <Header name={profile.name} email={profile.email} />
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
-      </div>
-    </div>
+    <AdminShell name={profile.name} email={profile.email}>
+      {children}
+    </AdminShell>
   );
 }

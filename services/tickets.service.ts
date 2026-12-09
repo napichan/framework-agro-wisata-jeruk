@@ -102,6 +102,8 @@ export type ScanHistory = {
 
 export type ScanOutcome = {
   result: ScanResult;
+  reason?: string;
+  message?: string;
   ticket: ScanResponse["ticket"];
 };
 
@@ -175,10 +177,43 @@ export const ticketsService = {
   },
 
   async scan(code: string): Promise<ScanOutcome> {
-    return apiFetch<ScanResponse>("/api/admin/tickets/scan", {
+    const res = await fetch("/api/backend/api/admin/tickets/scan", {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ code }),
+      cache: "no-store",
     });
+
+    if (res.status === 401) {
+      if (typeof window !== "undefined") {
+        window.location.replace(`${window.location.origin}/admin/login`);
+      }
+      throw new Error("Sesi berakhir, silakan masuk kembali.");
+    }
+
+    const payload = (await res.json().catch(() => null)) as
+      | (ScanResponse & { message?: string; reason?: string })
+      | null;
+
+    if (res.status === 404 || res.status === 422) {
+      return {
+        result: payload?.result ?? "invalid",
+        reason: payload?.reason,
+        message: payload?.message,
+        ticket: payload?.ticket ?? null,
+      };
+    }
+
+    if (!res.ok || !payload) {
+      throw new Error(payload?.message ?? "Gagal memvalidasi tiket.");
+    }
+
+    return {
+      result: payload.result,
+      reason: payload.reason,
+      message: payload.message,
+      ticket: payload.ticket,
+    };
   },
 
   async cancel(id: number): Promise<void> {

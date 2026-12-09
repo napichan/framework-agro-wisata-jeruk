@@ -252,6 +252,17 @@ export default function PaymentTable() {
         </div>
       </div>
 
+      {/* Pesan error aksi/permintaan ditampilkan sebagai banner supaya data
+          yang sudah termuat tidak ikut hilang. */}
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-xl bg-red-50 px-4 py-3 text-xs font-medium text-red-600 ring-1 ring-red-100"
+        >
+          {error}
+        </div>
+      ) : null}
+
       {/* ================= TABEL ================= */}
       <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-neutral-200/70">
         <div className="overflow-x-auto">
@@ -276,13 +287,13 @@ export default function PaymentTable() {
             </thead>
 
             <tbody className="divide-y divide-neutral-100">
-              {loading || error ? (
+              {loading ? (
                 <tr>
                   <td
                     colSpan={8}
                     className="px-5 py-14 text-center text-sm text-neutral-400"
                   >
-                    {error ?? "Memuat data pembayaran..."}
+                    Memuat data pembayaran...
                   </td>
                 </tr>
               ) : visible.length > 0 ? (
@@ -490,7 +501,9 @@ export default function PaymentTable() {
                   >
                     {loading
                       ? "Memuat data pembayaran..."
-                      : error ?? "Tidak ada pembayaran yang cocok dengan filtermu."}
+                      : error
+                        ? "Data pembayaran gagal dimuat."
+                        : "Tidak ada pembayaran yang cocok dengan filtermu."}
                   </td>
                 </tr>
               )}
@@ -547,7 +560,11 @@ export default function PaymentTable() {
 
       {/* ================= MODAL ================= */}
       {slipFor ? (
-        <SlipModal payment={slipFor} onClose={() => setSlipFor(null)} />
+        <SlipModal
+          key={slipFor.id}
+          payment={slipFor}
+          onClose={() => setSlipFor(null)}
+        />
       ) : null}
 
       {rejectFor ? (

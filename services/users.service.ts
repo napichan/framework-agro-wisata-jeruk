@@ -184,4 +184,11 @@ export const usersService = {
       }),
     });
   },
+
+  /** Hapus akun pengguna beserta data terkaitnya. */
+  async remove(id: string): Promise<void> {
+    await apiFetch(`/api/admin/users/${id}`, {
+      method: "DELETE",
+    });
+  },
 };

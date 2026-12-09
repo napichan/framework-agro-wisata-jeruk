@@ -76,6 +76,7 @@ export function useUser() {
   const [status, setStatus] = useState<UserStatusFilter>("Semua Status");
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<UserModalState>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
@@ -167,6 +168,26 @@ export function useUser() {
     }
   }
 
+  async function deleteUser(id: string): Promise<boolean> {
+    setError(null);
+    setDeletingId(id);
+
+    try {
+      await usersService.remove(id);
+      if (users.length === 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        await load();
+      }
+      return true;
+    } catch (err) {
+      setError(errorMessage(err, "Gagal menghapus pengguna."));
+      return false;
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   return {
     // status muat
     loading,
@@ -195,10 +216,13 @@ export function useUser() {
     pageNumbers,
     setPage,
 
-    // modal
+    // modal & hapus
     modal,
     openModal,
     closeModal,
     saveUser,
+    deleteUser,
+    deletingId,
+    clearError: () => setError(null),
   };
 }
