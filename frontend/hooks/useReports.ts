@@ -1,12 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { reportsService, type ReportSummary } from "@/services/reports.service";
+import { downloadExcel } from "@/lib/excel";
 import type {
   ChartMode,
   ChartSeries,
   ReportStats,
-  ReportStatus,
   ReportStatusFilter,
   ReportTx,
 } from "@/types/report.types";
@@ -47,55 +47,6 @@ const STATUS_OPTIONS: ReportStatusFilter[] = [
   "Pending",
   "Ditolak",
 ];
-
-/* ==================== Tipe respons backend ==================== */
-
-type ApiTransaction = {
-  payment_id: number;
-  booking_code: string;
-  customer_name: string;
-  customer_email: string;
-  package_name: string;
-  visit_date: string;
-  visitor_count: number;
-  payment_method: string;
-  amount: string;
-  payment_status: "pending" | "verified" | "rejected";
-  rejection_reason: string | null;
-  payment_created_at: string;
-};
-
-type ReportsResponse = {
-  period: { from: string | null; to: string | null };
-  summary: {
-    payments: {
-      total_payments: number;
-      pending_payments: number;
-      verified_payments: number;
-      rejected_payments: number;
-      verified_revenue: string;
-    };
-  };
-  total_transactions: number;
-  transactions: ApiTransaction[];
-};
-
-const STATUS_MAP: Record<ApiTransaction["payment_status"], ReportStatus> = {
-  pending: "Pending",
-  verified: "Terverifikasi",
-  rejected: "Ditolak",
-};
-
-function mapTransaction(row: ApiTransaction): ReportTx {
-  return {
-    id: `#${row.booking_code}`,
-    user: row.customer_name,
-    paket: row.package_name,
-    date: row.payment_created_at.slice(0, 10),
-    nominal: Number(row.amount),
-    status: STATUS_MAP[row.payment_status],
-  };
-}
 
 function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
@@ -165,7 +116,7 @@ export function useReports() {
   const [page, setPage] = useState(1);
 
   const [transactions, setTransactions] = useState<ReportTx[]>([]);
-  const [summary, setSummary] = useState<ReportsResponse["summary"]["payments"] | null>(null);
+  const [summary, setSummary] = useState<ReportSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -173,12 +124,10 @@ export function useReports() {
     setError(null);
 
     try {
-      const res = await apiFetch<ReportsResponse>(
-        `/api/admin/reports?to=${encodeURIComponent(until)}`,
-      );
+      const res = await reportsService.get(until);
 
-      setTransactions(res.transactions.map(mapTransaction));
-      setSummary(res.summary.payments);
+      setTransactions(res.transactions);
+      setSummary(res.summary);
     } catch (err) {
       setError(errorMessage(err, "Gagal memuat laporan."));
     } finally {
@@ -187,20 +136,25 @@ export function useReports() {
   }, []);
 
   useEffect(() => {
-    load(date);
+    // Jalankan lewat microtask supaya setState di dalam load() tidak terjadi
+    // sinkron di body effect (memicu render berantai).
+    void (async () => {
+      await Promise.resolve();
+      await load(date);
+    })();
   }, [date, load]);
 
   const stats: ReportStats = useMemo(() => {
-    const total = summary?.total_payments ?? 0;
-    const verifiedCount = summary?.verified_payments ?? 0;
-    const rejectedCount = summary?.rejected_payments ?? 0;
-    const pendingCount = summary?.pending_payments ?? 0;
+    const total = summary?.totalPayments ?? 0;
+    const verifiedCount = summary?.verifiedPayments ?? 0;
+    const rejectedCount = summary?.rejectedPayments ?? 0;
+    const pendingCount = summary?.pendingPayments ?? 0;
     const verifiedRatio = total === 0 ? 0 : (verifiedCount / total) * 100;
     const rejectedRatio = total === 0 ? 0 : (rejectedCount / total) * 100;
 
     return {
       total,
-      revenue: Number(summary?.verified_revenue ?? 0),
+      revenue: summary?.verifiedRevenue ?? 0,
       verifiedCount,
       verifiedRatio,
       verifiedText: verifiedRatio.toFixed(1).replace(".", ","),
@@ -264,19 +218,21 @@ export function useReports() {
     setPage(1);
   }
 
-  function exportCsv() {
+  function exportExcel() {
     const header = ["ID", "Nama", "Paket", "Tanggal", "Total", "Status"];
-    const rows = filtered.map((tx) =>
-      [tx.id, tx.user, tx.paket, formatDate(tx.date), rupiah(tx.nominal), tx.status]
-        .map((cell) => `"${cell.replace(/"/g, '""')}"`)
-        .join(","),
-    );
+    const rows = filtered.map((tx) => [
+      tx.id,
+      tx.user,
+      tx.paket,
+      formatDate(tx.date),
+      tx.nominal,
+      tx.status,
+    ]);
 
-    download(
-      "laporan-transaksi.csv",
-      [header.join(","), ...rows].join("\n"),
-      "text/csv;charset=utf-8;",
-    );
+    void downloadExcel("laporan-transaksi.xlsx", "Laporan", header, rows, {
+      currencyColumns: [4],
+      columnWidths: [28, 24, 24, 14, 14, 14],
+    });
   }
 
   function exportPdf() {
@@ -344,17 +300,7 @@ th{background:#fafafa}
     setPage,
 
     // export
-    exportCsv,
+    exportExcel,
     exportPdf,
   };
-}
-
-function download(filename: string, content: string, mime: string) {
-  const blob = new Blob([`\uFEFF${content}`], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = filename;
-  link.click();
-  URL.revokeObjectURL(url);
 }

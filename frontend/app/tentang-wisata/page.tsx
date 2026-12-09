@@ -144,7 +144,7 @@ export default function TentangWisataPage() {
           {/* breadcrumb */}
           <nav className="flex items-center gap-2 text-[11px] font-semibold text-neutral-400">
             <IconLocation className="h-3.5 w-3.5" />
-            <Link href="/" className="transition-colors hover:text-brand-500">
+            <Link href="/landing" className="transition-colors hover:text-brand-500">
               Beranda
             </Link>
             <span className="text-neutral-300">/</span>
@@ -469,7 +469,7 @@ export default function TentangWisataPage() {
               </p>
               <ul className="mt-4 space-y-2.5 text-[11.5px] text-neutral-500">
                 <li>
-                  <Link href="/" className="transition hover:text-grove-600">
+                  <Link href="/landing" className="transition hover:text-grove-600">
                     Beranda
                   </Link>
                 </li>

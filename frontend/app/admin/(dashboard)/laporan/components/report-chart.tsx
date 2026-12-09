@@ -1,8 +1,31 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  BarController,
+  BarElement,
+  CategoryScale,
+  Chart,
+  LinearScale,
+  LineController,
+  LineElement,
+  PointElement,
+  Tooltip,
+  type ChartConfiguration,
+} from "chart.js";
 import { rupiah } from "@/hooks/useReports";
 import type { ChartMode, ChartSeries } from "@/types/report.types";
+
+Chart.register(
+  CategoryScale,
+  LinearScale,
+  BarController,
+  BarElement,
+  LineController,
+  LineElement,
+  PointElement,
+  Tooltip,
+);
 
 const MODES: Array<{ key: ChartMode; label: string }> = [
   { key: "harian", label: "Harian" },
@@ -10,31 +33,17 @@ const MODES: Array<{ key: ChartMode; label: string }> = [
   { key: "bulanan", label: "Bulanan" },
 ];
 
-/** Step sumbu-Y yang "bulat". */
-function niceStep(target: number): number {
-  const magnitude = 10 ** Math.floor(Math.log10(target));
-  const candidates = [1, 2, 2.5, 5, 10].map((m) => m * magnitude);
-  return candidates.find((c) => c >= target) ?? magnitude * 10;
+function compactRupiah(value: number): string {
+  if (value <= 0) return "Rp0";
+  if (value >= 1_000_000) {
+    const jt = value / 1_000_000;
+    return `Rp${Number.isInteger(jt) ? jt : jt.toFixed(1).replace(".", ",")}jt`;
+  }
+  if (value >= 1_000) {
+    return `Rp${Math.round(value / 1_000)}rb`;
+  }
+  return rupiah(value);
 }
-
-/** 14.850.000 -> "14,85 jt" */
-function formatMillion(value: number): string {
-  if (value === 0) return "0";
-  const millions = value / 1_000_000;
-  const text = Number.isInteger(millions)
-    ? String(millions)
-    : millions.toFixed(2).replace(".", ",").replace(/,?0+$/, "");
-  return `${text} jt`;
-}
-
-const CHART = {
-  width: 760,
-  height: 280,
-  padTop: 24,
-  padRight: 24,
-  padBottom: 48,
-  padLeft: 64,
-};
 
 export default function ReportChart({
   series: allSeries,
@@ -42,79 +51,190 @@ export default function ReportChart({
   series: Record<ChartMode, ChartSeries>;
 }) {
   const [mode, setMode] = useState<ChartMode>("bulanan");
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const chartRef = useRef<Chart | null>(null);
+
   const series = allSeries[mode];
 
-  const { gridLines, bars, points, linePath, xLabels, max } = (() => {
-    const { width, height, padTop, padRight, padBottom, padLeft } = CHART;
-    const plotW = width - padLeft - padRight;
-    const plotH = height - padTop - padBottom;
-
-    const max = Math.max(...series.values);
-    const step = niceStep(max / 3);
-    const niceMax = step * 3;
-
-    const slot = plotW / series.values.length;
-    const barWidth = Math.min(slot * 0.5, 64);
-    const baseline = padTop + plotH;
-    const toY = (v: number) => baseline - (v / niceMax) * plotH;
-
-    const gridLines = [0, 1, 2, 3].map((i) => {
-      const value = step * i;
-      return { value, y: toY(value) };
+  const { total, max, peakLabel } = useMemo(() => {
+    const values = series.values;
+    const sum = values.reduce((acc, v) => acc + v, 0);
+    let maxVal = 0;
+    let maxIdx = -1;
+    values.forEach((v, idx) => {
+      if (v > maxVal) {
+        maxVal = v;
+        maxIdx = idx;
+      }
     });
+    return {
+      total: sum,
+      max: maxVal,
+      peakLabel: maxIdx >= 0 ? (series.labels[maxIdx] ?? "-") : "-",
+    };
+  }, [series]);
 
-    const bars = series.values.map((value, i) => ({
-      x: padLeft + slot * i + (slot - barWidth) / 2,
-      y: toY(value),
-      width: barWidth,
-      height: baseline - toY(value),
-      active: i === series.activeIndex,
-    }));
+  const hasData = max > 0;
 
-    const points = series.values.map((value, i) => ({
-      x: padLeft + slot * i + slot / 2,
-      y: toY(value),
-      active: i === series.activeIndex,
-    }));
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || !hasData) {
+      chartRef.current?.destroy();
+      chartRef.current = null;
+      return;
+    }
 
-    const linePath = points
-      .map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-      .join(" ");
+    chartRef.current?.destroy();
 
-    const xLabels = series.labels.map((label, i) => ({
-      label,
-      x: padLeft + slot * i + slot / 2,
-      active: i === series.activeIndex,
-    }));
+    const config: ChartConfiguration<"bar" | "line"> = {
+      type: "bar",
+      data: {
+        labels: series.labels,
+        datasets: [
+          {
+            type: "line",
+            label: "Tren",
+            data: series.values,
+            borderColor: "#1d4726",
+            borderWidth: 2,
+            cubicInterpolationMode: "monotone",
+            tension: 0.35,
+            clip: false,
+            pointRadius: 3.5,
+            pointHoverRadius: 5,
+            pointBackgroundColor: series.values.map((_, i) =>
+              i === series.activeIndex ? "#f96b1c" : "#ffffff",
+            ),
+            pointBorderColor: "#1d4726",
+            pointBorderWidth: 2,
+            order: 1,
+          },
+          {
+            type: "bar",
+            label: "Pendapatan",
+            data: series.values,
+            backgroundColor: series.values.map((v, i) => {
+              if (v <= 0) return "rgba(0,0,0,0)";
+              return i === series.activeIndex
+                ? "rgba(249, 107, 28, 0.85)"
+                : "rgba(44, 111, 54, 0.22)";
+            }),
+            hoverBackgroundColor: "#25592e",
+            borderRadius: 5,
+            borderSkipped: false,
+            maxBarThickness: 40,
+            order: 2,
+          },
+        ],
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        layout: { padding: { top: 8, right: 4 } },
+        animation: { duration: 220 },
+        interaction: {
+          mode: "index",
+          intersect: false,
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            backgroundColor: "#171717",
+            titleColor: "#a3a3a3",
+            bodyColor: "#ffffff",
+            titleFont: {
+              family: "'Plus Jakarta Sans', system-ui, sans-serif",
+              size: 11,
+              weight: 500,
+            },
+            bodyFont: {
+              family: "'Plus Jakarta Sans', system-ui, sans-serif",
+              size: 12,
+              weight: 700,
+            },
+            padding: 10,
+            cornerRadius: 8,
+            displayColors: false,
+            filter: (item) => item.datasetIndex === 1,
+            callbacks: {
+              title: (items) => items[0]?.label ?? "",
+              label: (ctx) => rupiah(Number(ctx.parsed.y ?? 0)),
+            },
+          },
+        },
+        scales: {
+          x: {
+            border: { display: true, color: "#e5e5e5" },
+            grid: { display: false },
+            ticks: {
+              color: "#737373",
+              autoSkip: true,
+              maxTicksLimit: 8,
+              maxRotation: 0,
+              minRotation: 0,
+              font: {
+                family: "'Plus Jakarta Sans', system-ui, sans-serif",
+                size: 11,
+              },
+            },
+          },
+          y: {
+            beginAtZero: true,
+            border: { display: false, dash: [4, 4] },
+            grid: { color: "#f0f0f0" },
+            ticks: {
+              color: "#737373",
+              maxTicksLimit: 4,
+              padding: 8,
+              font: {
+                family: "'Plus Jakarta Sans', system-ui, sans-serif",
+                size: 11,
+              },
+              callback: (val) => compactRupiah(Number(val)),
+            },
+          },
+        },
+      },
+    };
 
-    return { gridLines, bars, points, linePath, xLabels, max };
-  })();
+    chartRef.current = new Chart(canvas, config);
+
+    return () => {
+      chartRef.current?.destroy();
+      chartRef.current = null;
+    };
+  }, [series, hasData]);
 
   return (
-    <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200/70 sm:p-6">
-      {/* Header kartu */}
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
+    <section
+      data-testid="report-chart-container"
+      className="min-w-0 overflow-hidden rounded-xl border border-neutral-200 bg-white p-4 sm:p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-neutral-900">
             Grafik Pendapatan
           </h2>
-          <p className="mt-0.5 text-xs text-neutral-400">
-            Tren pemasukan tiket masuk &amp; paket wisata per periode
+          <p className="mt-0.5 text-xs text-neutral-500 tabular-nums">
+            Total periode ini: <span className="font-semibold text-neutral-800">{rupiah(total)}</span>
           </p>
         </div>
 
-        {/* Tab periode */}
-        <div className="flex items-center gap-1 rounded-lg bg-neutral-50 p-1">
+        <div
+          className="flex shrink-0 items-center rounded-lg border border-neutral-200 bg-neutral-50 p-0.5"
+          role="group"
+          aria-label="Periode grafik laporan"
+        >
           {MODES.map((item) => (
             <button
               key={item.key}
               type="button"
               onClick={() => setMode(item.key)}
               aria-pressed={mode === item.key}
-              className={`rounded-md px-3 py-1.5 text-[11px] font-bold transition ${
+              className={`rounded-md px-2.5 py-1 text-[11px] font-semibold transition ${
                 mode === item.key
-                  ? "bg-white text-grove-700 shadow-sm ring-1 ring-neutral-200"
-                  : "text-neutral-400 hover:text-neutral-700"
+                  ? "bg-white text-neutral-900 shadow-2xs ring-1 ring-neutral-200/80"
+                  : "text-neutral-500 hover:text-neutral-800"
               }`}
             >
               {item.label}
@@ -123,98 +243,41 @@ export default function ReportChart({
         </div>
       </div>
 
-      {/* Grafik */}
-      <svg
-        viewBox={`0 0 ${CHART.width} ${CHART.height}`}
-        className="h-auto w-full"
-        role="img"
-        aria-label={`Grafik pendapatan periode ${mode}. Tertinggi ${rupiah(max)}`}
-      >
-        {/* Grid + label sumbu Y */}
-        {gridLines.map((line) => (
-          <g key={line.value}>
-            <line
-              x1={CHART.padLeft}
-              y1={line.y}
-              x2={CHART.width - CHART.padRight}
-              y2={line.y}
-              stroke="#F0F0F0"
-              strokeWidth={1}
-            />
-            <text
-              x={CHART.padLeft - 12}
-              y={line.y + 4}
-              textAnchor="end"
-              fontSize={11}
-              fill="#A3A3A3"
-            >
-              {formatMillion(line.value)}
-            </text>
-          </g>
-        ))}
-
-        {/* Batang */}
-        {bars.map((bar, i) => (
-          <rect
-            key={i}
-            x={bar.x}
-            y={bar.y}
-            width={bar.width}
-            height={bar.height}
-            rx={8}
-            fill={bar.active ? "#8C3B1B" : "#FFE0CE"}
+      {hasData ? (
+        <div className="relative mt-5 h-56 w-full min-w-0 sm:h-64">
+          <canvas
+            ref={canvasRef}
+            role="img"
+            aria-label={`Grafik laporan pendapatan periode ${mode}, tertinggi ${rupiah(max)}`}
           />
-        ))}
+        </div>
+      ) : (
+        <div className="mt-5 flex h-56 items-center justify-center rounded-lg border border-dashed border-neutral-200 bg-neutral-50/60 text-center text-xs text-neutral-400 sm:h-64">
+          Belum ada pendapatan terverifikasi pada periode {mode}.
+        </div>
+      )}
 
-        {/* Garis tren */}
-        <path
-          d={linePath}
-          fill="none"
-          stroke="#2C6F36"
-          strokeWidth={2.5}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-3 text-xs text-neutral-500">
+        <div className="flex items-center gap-4">
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-xs bg-grove-600/30 ring-1 ring-grove-600/40" />
+            Realisasi
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-xs bg-brand-500" />
+            Periode Aktif
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-0.5 w-3.5 bg-grove-800" />
+            Garis Tren
+          </span>
+        </div>
 
-        {/* Titik data */}
-        {points.map((point, i) => (
-          <circle
-            key={i}
-            cx={point.x}
-            cy={point.y}
-            r={4}
-            fill={point.active ? "#8C3B1B" : "#FFFFFF"}
-            stroke="#2C6F36"
-            strokeWidth={2}
-          />
-        ))}
-
-        {/* Label sumbu X */}
-        {xLabels.map((label) => (
-          <text
-            key={label.label}
-            x={label.x}
-            y={CHART.height - 18}
-            textAnchor="middle"
-            fontSize={11}
-            fontWeight={label.active ? 700 : 500}
-            fill={label.active ? "#8C3B1B" : "#A3A3A3"}
-          >
-            {label.label}
-          </text>
-        ))}
-      </svg>
-
-      {/* Legend */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <span className="flex items-center gap-2 text-[11px] font-semibold text-neutral-500">
-          <span className="h-3 w-3 rounded-sm bg-[#FFE0CE] ring-1 ring-brand-200" />
-          Pendapatan Aktif
-        </span>
-
-        <span className="text-[11px] text-neutral-400">
-          Puncak: Kamis, Jumat / Weekend (Sabtu–Minggu)
-        </span>
+        {hasData ? (
+          <span className="tabular-nums text-neutral-500">
+            Puncak: <strong className="font-semibold text-neutral-800">{peakLabel}</strong> ({rupiah(max)})
+          </span>
+        ) : null}
       </div>
     </section>
   );

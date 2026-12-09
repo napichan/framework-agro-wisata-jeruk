@@ -1,13 +1,14 @@
 export type LoginPayload = {
   email: string;
   password: string;
+  remember?: boolean;
 };
 
 export type AuthUser = {
   id: number;
-  nama: string;
+  name: string;
   email: string;
-  role: "admin" | "staf";
+  role: "admin" | "user";
 };
 
 export type LoginResponse = {

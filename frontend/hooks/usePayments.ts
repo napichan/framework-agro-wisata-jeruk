@@ -1,9 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { paymentsService } from "@/services/payments.service";
 import type {
-  DestinationAccount,
   Payment,
   PaymentStats,
   PaymentStatus,
@@ -12,78 +11,12 @@ import type {
 
 const PAGE_SIZE = 10;
 
-const MONTH_ABBR = [
-  "Jan", "Feb", "Mar", "Apr", "Mei", "Jun",
-  "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
-];
-
 const STATUS_LABEL: Record<StatusFilter, PaymentStatus | null> = {
   semua: null,
   menunggu: "Menunggu",
   diverifikasi: "Diverifikasi",
   ditolak: "Ditolak",
 };
-
-/** "2024-10-28T09:15:00.000Z" -> "28 Okt 2024" (aman untuk SSR/CSR). */
-function formatDateID(iso: string): string {
-  const [year, month, day] = iso.slice(0, 10).split("-");
-  return `${Number(day)} ${MONTH_ABBR[Number(month) - 1]} ${year}`;
-}
-
-/** ISO -> "09.15 WIB" (diambil dari jam data, bukan zona lokal). */
-function formatTimeWIB(iso: string): string {
-  return `${iso.slice(11, 16).replace(":", ".")} WIB`;
-}
-
-type ApiPayment = {
-  id: number;
-  booking_id: number;
-  payment_method: string;
-  amount: string;
-  proof_path: string | null;
-  status: "pending" | "verified" | "rejected";
-  rejection_reason: string | null;
-  created_at: string;
-  booking_code: string;
-  package_name: string;
-  visit_date: string;
-  visitor_count: number;
-  customer_name: string;
-  customer_email: string;
-};
-
-type PaymentsResponse = {
-  total: number;
-  data: ApiPayment[];
-};
-
-const STATUS_MAP: Record<ApiPayment["status"], PaymentStatus> = {
-  pending: "Menunggu",
-  verified: "Diverifikasi",
-  rejected: "Ditolak",
-};
-
-function mapPayment(row: ApiPayment): Payment {
-  return {
-    id: String(row.id),
-    bookingCode: row.booking_code,
-    date: formatDateID(row.created_at),
-    time: formatTimeWIB(row.created_at),
-    customer: row.customer_name,
-    paket: row.package_name,
-    bank: row.payment_method,
-    nominal: Number(row.amount),
-    status: STATUS_MAP[row.status],
-    hasSlip: Boolean(row.proof_path),
-    proofPath: row.proof_path ?? undefined,
-    infoNote: row.rejection_reason ?? undefined,
-  };
-}
-
-const DESTINATION_ACCOUNTS: DestinationAccount[] = [
-  { bank: "BCA", number: "123-456-9900", owner: "PT Agro Petik Jeruk" },
-  { bank: "BRI", number: "3021-01-008875-53-21", owner: "PT Agro Petik Jeruk" },
-];
 
 const STATUS_FILTERS: Array<{
   key: StatusFilter;
@@ -99,14 +32,6 @@ const STATUS_FILTERS: Array<{
 
 export const rupiah = (value: number) => `Rp ${value.toLocaleString("id-ID")}`;
 
-/** Nomor WhatsApp siap pakai untuk tombol "Chat WA" ("#" bila tak ada data). */
-export function waLink(phone?: string): string {
-  if (!phone) return "#";
-
-  const digits = phone.replace(/\D/g, "").replace(/^0/, "62");
-  return `https://wa.me/${digits}`;
-}
-
 function sum(values: number[]): number {
   return values.reduce((total, value) => total + value, 0);
 }
@@ -116,12 +41,21 @@ function computePaymentStats(payments: Payment[]): PaymentStats {
   const verified = payments.filter((p) => p.status === "Diverifikasi");
   const rejected = payments.filter((p) => p.status === "Ditolak");
 
+  // Statistik "hari ini" memakai tanggal verifikasi (verified_at) dari database.
+  const today = new Date().toISOString().slice(0, 10);
+  const verifiedToday = verified.filter(
+    (p) => p.verifiedAt?.slice(0, 10) === today,
+  );
+
   return {
     menungguCount: menunggu.length,
     menungguTotal: sum(menunggu.map((p) => p.nominal)),
     verifiedCount: verified.length,
     verifiedTotal: sum(verified.map((p) => p.nominal)),
+    verifiedTodayCount: verifiedToday.length,
+    verifiedTodayTotal: sum(verifiedToday.map((p) => p.nominal)),
     rejectedCount: rejected.length,
+    rejectedTotal: sum(rejected.map((p) => p.nominal)),
     totalCount: payments.length,
   };
 }
@@ -145,16 +79,12 @@ export function usePayments() {
   const [rowMenu, setRowMenu] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [lastRefresh, setLastRefresh] = useState<string | null>(null);
-  // Penanda "QR Ditandai" — state klien, belum punya kolom di database.
-  const [qrMarked, setQrMarked] = useState<Record<string, boolean>>({});
 
   const load = useCallback(async () => {
     setError(null);
 
     try {
-      const res = await apiFetch<PaymentsResponse>("/api/admin/payments");
-
-      setPayments(res.data.map(mapPayment));
+      setPayments(await paymentsService.list());
       setLastRefresh(
         new Date().toLocaleTimeString("id-ID", {
           hour: "2-digit",
@@ -170,7 +100,19 @@ export function usePayments() {
   }, []);
 
   useEffect(() => {
-    load();
+    // Jalankan lewat microtask supaya setState di dalam load() tidak terjadi
+    // sinkron di body effect (memicu render berantai).
+    void (async () => {
+      await Promise.resolve();
+      await load();
+    })();
+
+    // Pembayaran baru dari aplikasi mobile harus muncul tanpa reload manual.
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") load();
+    }, 15_000);
+
+    return () => clearInterval(timer);
   }, [load]);
 
   const stats = useMemo(() => computePaymentStats(payments), [payments]);
@@ -221,7 +163,7 @@ export function usePayments() {
     setError(null);
 
     try {
-      await apiFetch(`/api/admin/payments/${id}/verify`, { method: "PATCH" });
+      await paymentsService.verify(id);
       await load();
     } catch (err) {
       setError(errorMessage(err, "Gagal memverifikasi pembayaran."));
@@ -234,10 +176,7 @@ export function usePayments() {
     setError(null);
 
     try {
-      await apiFetch(`/api/admin/payments/${rejectFor.id}/reject`, {
-        method: "PATCH",
-        body: JSON.stringify({ reason }),
-      });
+      await paymentsService.reject(rejectFor.id, reason);
 
       setRejectFor(null);
       await load();
@@ -250,17 +189,12 @@ export function usePayments() {
     setError(null);
 
     try {
-      await apiFetch(`/api/admin/payments/${id}/reopen`, { method: "PATCH" });
+      await paymentsService.reopen(id);
       setRowMenu(null);
       await load();
     } catch (err) {
       setError(errorMessage(err, "Gagal mengajukan ulang pembayaran."));
     }
-  }
-
-  // Penanda QR hanya di sisi klien (belum tersimpan di database).
-  function toggleQr(id: string) {
-    setQrMarked((current) => ({ ...current, [id]: !current[id] }));
   }
 
   function changeQuery(value: string) {
@@ -290,7 +224,6 @@ export function usePayments() {
     loading,
     error,
     stats,
-    destinationAccounts: DESTINATION_ACCOUNTS,
     statusFilters: STATUS_FILTERS,
     paketOptions,
     visible,
@@ -316,8 +249,6 @@ export function usePayments() {
     approve,
     confirmReject,
     reopen,
-    toggleQr,
-    isQrMarked: (id: string) => Boolean(qrMarked[id]),
     refreshing,
     lastRefresh,
     handleRefresh,

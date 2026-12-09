@@ -2,44 +2,32 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { loginRequest } from "@/lib/api";
+import { authService } from "@/services/auth.service";
 import type { LoginResponse } from "@/types/auth.types";
 
 export type LoginState = { error?: string; email?: string };
 
-// Nama cookie harus sama dengan TOKEN_KEY di lib/token.ts dan layout.tsx
+// Nama cookie harus sama dengan TOKEN_KEY di lib/auth/session.ts, proxy.ts, dan layout.tsx
 const TOKEN_KEY = "agro_token";
-
-// Kalau NEXT_PUBLIC_API_URL belum diisi, pakai login dummy
-const USE_DUMMY = !process.env.NEXT_PUBLIC_API_URL;
 
 // Jalankan request login ke backend, termasuk memetakan pesan
 // error dari backend (network gagal / API down / kredensial salah).
 async function authenticate(
   email: string,
-  password: string
+  password: string,
+  remember: boolean
 ): Promise<LoginResponse> {
-  if (USE_DUMMY) {
-    if (email === "admin@agrowisata.com" && password === "admin123") {
-      return {
-        token: "dummy-token-agro-wisata",
-        user: { id: 1, nama: "Admin Utama", email, role: "admin" },
-      };
-    }
-    throw new Error("Email atau password salah");
-  }
-
   try {
-    return await loginRequest({ email, password });
+    return await authService.login({ email, password, remember });
   } catch (error) {
-    // fetch gagal total (backend mati / DCONN refused)
+    // fetch gagal total (backend mati / ECONNREFUSED)
     if (error instanceof TypeError) {
       throw new Error(
         "Tidak dapat terhubung ke server. Pastikan backend berjalan."
       );
     }
 
-    // Pesan error sudah rapi dari apiFetch / loginRequest
+    // Pesan error sudah rapi dari authService
     throw error instanceof Error
       ? error
       : new Error("Login gagal. Coba lagi nanti.");
@@ -59,7 +47,7 @@ export async function login(
   }
 
   try {
-    const data = await authenticate(email, password);
+    const data = await authenticate(email, password, remember);
 
     if (data.user.role !== "admin") {
       return { error: "Akun ini tidak memiliki akses admin", email };
@@ -67,6 +55,11 @@ export async function login(
 
     const store = await cookies();
     store.set(TOKEN_KEY, data.token, {
+      // httpOnly: token tidak bisa dibaca JavaScript (XSS tidak bisa mencurinya).
+      httpOnly: true,
+      // secure: cookie hanya dikirim lewat HTTPS. Di localhost (http) harus mati
+      // agar login saat development tetap berfungsi.
+      secure: process.env.NODE_ENV === "production",
       path: "/",
       sameSite: "lax",
       // dicentang "ingat saya" = 7 hari, kalau nggak = hilang saat browser ditutup

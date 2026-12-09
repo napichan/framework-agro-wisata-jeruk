@@ -2,224 +2,340 @@
 
 import Link from "next/link";
 import { useDashboard } from "@/hooks/useDashboard";
-import DashboardChart, { PaymentStatusDonut } from "./DashboardChart";
+import DashboardChart from "./DashboardChart";
 import StartCard from "./StartCard";
+import type { DashboardStat, TransactionStatus } from "@/types/dashboard.types";
+
+const STATUS_STYLE: Record<
+  TransactionStatus,
+  { dot: string; badge: string }
+> = {
+  Lunas: {
+    dot: "bg-grove-600",
+    badge: "border-grove-200 bg-grove-50 text-grove-800",
+  },
+  Pending: {
+    dot: "bg-amber-500",
+    badge: "border-amber-200 bg-amber-50 text-amber-800",
+  },
+  Ditolak: {
+    dot: "bg-red-500",
+    badge: "border-red-200 bg-red-50 text-red-700",
+  },
+};
+
+function getStatHref(stat: DashboardStat): string {
+  const label = stat.label.toLowerCase();
+  if (label.includes("verifikasi") || label.includes("pendapatan")) {
+    return "/admin/pembayaran";
+  }
+  if (label.includes("tiket")) return "/admin/tiket";
+  if (label.includes("pengunjung") || label.includes("user")) {
+    return "/admin/users";
+  }
+  return "/admin/pemesanan";
+}
 
 export default function DashboardContent() {
   const {
-    displayName,
     loading,
     error,
     stats,
-    paymentStatus,
     transactions,
+    pendingPayments,
+    pendingCount,
     revenue,
-    activityLog,
+    range,
+    setRange,
     formatRupiah,
+    reload,
   } = useDashboard();
 
-  const totalTransaksi = paymentStatus.reduce(
-    (sum, item) => sum + item.value,
-    0,
-  );
-
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
-      {/* Judul */}
-      <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-neutral-900">
-          Dashboard
-        </h1>
-        <p className="mt-1 text-sm text-neutral-400">
-          Selamat datang kembali, {displayName} 👋
-        </p>
-
-        {loading ? (
-          <p className="mt-1 text-xs font-semibold text-neutral-400">
-            Memuat data dashboard…
+    <div className="mx-auto w-full max-w-6xl space-y-5">
+      {/* Operational Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-lg font-bold tracking-tight text-neutral-950 sm:text-xl">
+            Ringkasan Operasional
+          </h1>
+          <p className="mt-0.5 text-xs text-neutral-500">
+            Pantau arus tiket, kunjungan kebun, dan antrean verifikasi pembayaran.
           </p>
-        ) : null}
+        </div>
 
-        {error ? (
-          <p className="mt-1 text-xs font-semibold text-red-500">
-            {error} (Data gagal dimuat — pastikan backend &amp; MySQL berjalan)
-          </p>
-        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void reload()}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-xs font-semibold text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <svg
+              className={`h-3.5 w-3.5 text-neutral-500 ${loading ? "animate-spin" : ""}`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <polyline points="23 4 23 10 17 10" />
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+            </svg>
+            {loading ? "Memuat..." : "Muat Ulang"}
+          </button>
+
+          <Link
+            href="/admin/tiket"
+            className="inline-flex items-center gap-1.5 rounded-lg bg-grove-800 px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-grove-900"
+          >
+            <svg
+              className="h-3.5 w-3.5"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7V4h3M20 7V4h-3M4 17v3h3M20 17v3h-3M7 12h10" />
+            </svg>
+            Validasi Tiket
+          </Link>
+        </div>
       </div>
 
-      {/* Kartu statistik */}
-      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {stats.map((stat) => (
-          <StartCard key={stat.label} stat={stat} />
-        ))}
-      </section>
+      {/* Error banner with retry */}
+      {error ? (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-700"
+        >
+          <p className="font-medium">
+            {error} (pastikan backend &amp; MySQL berjalan)
+          </p>
+          <button
+            type="button"
+            onClick={() => void reload()}
+            className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white transition hover:bg-red-700"
+          >
+            Coba Lagi
+          </button>
+        </div>
+      ) : null}
 
-      {/* Grafik pendapatan */}
-      <DashboardChart data={revenue} />
-
-      {/* Status pembayaran */}
-      <section className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200/70 sm:p-6">
-        <h2 className="mb-6 text-sm font-bold text-neutral-900">
-          Status Pembayaran
-        </h2>
-
-        <div className="flex flex-col items-center gap-8 sm:flex-row sm:gap-12 sm:pl-6">
-          <PaymentStatusDonut data={paymentStatus} total={totalTransaksi} />
-
-          <ul className="space-y-4">
-            {paymentStatus.map((status) => (
-              <li key={status.label} className="flex items-start gap-2.5">
-                <span
-                  className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: status.color }}
-                />
-                <div>
-                  <p className="text-[13px] font-semibold text-neutral-800">
-                    {status.label}
-                  </p>
-                  <p className="text-xs text-neutral-400">
-                    ({status.value},{" "}
-                    {Math.round((status.value / totalTransaksi) * 100)}%)
-                  </p>
+      {/* Unified KPI Metric Ledger (no floating rainbow cards) */}
+      <section
+        aria-label="Metrik operasional utama"
+        className="overflow-hidden rounded-xl border border-neutral-200 bg-white"
+      >
+        <div className="grid grid-cols-2 divide-x divide-y divide-neutral-200 lg:grid-cols-4 lg:divide-y-0">
+          {loading && stats.length === 0
+            ? Array.from({ length: 4 }).map((_, i) => (
+                <div key={i} className="h-24 animate-pulse p-4 sm:p-5">
+                  <div className="h-3 w-24 rounded bg-neutral-100" />
+                  <div className="mt-4 h-6 w-20 rounded bg-neutral-100" />
                 </div>
-              </li>
-            ))}
-          </ul>
+              ))
+            : stats.map((stat) => (
+                <StartCard
+                  key={stat.label}
+                  stat={stat}
+                  href={getStatHref(stat)}
+                  highlight={
+                    stat.label.toLowerCase().includes("verifikasi") &&
+                    pendingCount > 0
+                  }
+                />
+              ))}
         </div>
       </section>
 
-      {/* Transaksi terbaru */}
-      <section className="rounded-2xl bg-white shadow-sm ring-1 ring-neutral-200/70">
-        <div className="flex items-center justify-between px-5 py-4 sm:px-6">
-          <h2 className="text-sm font-bold text-neutral-900">
+      {/* Revenue Chart + Verification Queue */}
+      <div className="grid gap-5 xl:grid-cols-5">
+        <div className="min-w-0 xl:col-span-3">
+          <DashboardChart
+            data={revenue}
+            range={range}
+            onRangeChange={setRange}
+          />
+        </div>
+
+        <section className="flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white xl:col-span-2">
+          <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3.5 sm:px-5">
+            <div className="flex items-center gap-2">
+              <h2 className="text-xs font-semibold tracking-wide text-neutral-900 uppercase">
+                Antrean Verifikasi
+              </h2>
+              {pendingCount > 0 ? (
+                <span className="rounded-md border border-amber-200 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 tabular-nums">
+                  {pendingCount}
+                </span>
+              ) : null}
+            </div>
+
+            <Link
+              href="/admin/pembayaran"
+              className="text-xs font-semibold text-grove-700 transition hover:text-grove-900"
+            >
+              Semua →
+            </Link>
+          </div>
+
+          <div className="flex-1">
+            {pendingPayments.length === 0 ? (
+              <div className="flex h-full min-h-40 items-center justify-center px-5 text-center text-xs text-neutral-400">
+                Tidak ada bukti pembayaran yang menunggu verifikasi.
+              </div>
+            ) : (
+              <ul className="divide-y divide-neutral-200/70">
+                {pendingPayments.map((payment) => (
+                  <li key={payment.id}>
+                    <Link
+                      href="/admin/pembayaran"
+                      className="flex items-start justify-between gap-3 px-4 py-3 transition hover:bg-neutral-50 sm:px-5"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate text-[13px] font-semibold text-neutral-900">
+                          {payment.name}
+                        </p>
+                        <p className="mt-0.5 truncate text-xs text-neutral-500">
+                          {payment.paket} • {payment.date}
+                        </p>
+                      </div>
+
+                      <div className="shrink-0 text-right">
+                        <p className="text-[13px] font-semibold text-neutral-950 tabular-nums">
+                          {formatRupiah(payment.total)}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-amber-700">
+                          {payment.age}
+                        </p>
+                      </div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      </div>
+
+      {/* Recent Transactions Ledger (single semantic <table> with @container stacked layout) */}
+      <section className="overflow-hidden rounded-xl border border-neutral-200 bg-white">
+        <div className="flex items-center justify-between border-b border-neutral-200 px-4 py-3.5 sm:px-5">
+          <h2
+            id="recent-tx-heading"
+            className="text-xs font-semibold tracking-wide text-neutral-900 uppercase"
+          >
             Transaksi Terbaru
           </h2>
           <Link
-            href="/admin/laporan"
-            className="text-xs font-semibold text-grove-600 transition hover:text-grove-700"
+            href="/admin/pemesanan"
+            className="text-xs font-semibold text-grove-700 transition hover:text-grove-900"
           >
-            Lihat Semua →
+            Semua pemesanan →
           </Link>
         </div>
 
-        <div className="overflow-x-auto border-t border-neutral-100">
-          <table className="w-full min-w-[720px] text-left">
-            <thead>
-              <tr className="text-[11px] uppercase tracking-wide text-neutral-400">
-                <th className="px-5 py-3 font-semibold">No</th>
-                <th className="px-5 py-3 font-semibold">ID Transaksi</th>
-                <th className="px-5 py-3 font-semibold">Nama</th>
-                <th className="px-5 py-3 font-semibold">Paket</th>
-                <th className="px-5 py-3 font-semibold">Tanggal</th>
-                <th className="px-5 py-3 font-semibold">Total</th>
-                <th className="px-5 py-3 font-semibold">Status</th>
-                <th className="px-5 py-3 font-semibold">Aksi</th>
-              </tr>
-            </thead>
-
-            <tbody className="divide-y divide-neutral-100">
-              {transactions.map((tx, index) => (
-                <tr key={tx.id} className="text-[13px] text-neutral-500">
-                  <td className="px-5 py-4">{index + 1}</td>
-                  <td className="px-5 py-4 font-semibold text-neutral-800">
-                    {tx.id}
-                  </td>
-                  <td className="px-5 py-4 font-medium text-neutral-700">
-                    {tx.name}
-                  </td>
-                  <td className="px-5 py-4">{tx.paket}</td>
-                  <td className="whitespace-nowrap px-5 py-4">{tx.date}</td>
-                  <td className="whitespace-nowrap px-5 py-4 font-semibold text-neutral-800">
-                    {formatRupiah(tx.total)}
-                  </td>
-                  <td className="px-5 py-4">
-                    <span
-                      className={
-                        tx.status === "Lunas"
-                          ? "inline-block rounded-full bg-grove-100 px-3 py-1 text-[11px] font-bold text-grove-700"
-                          : "inline-block rounded-full bg-amber-100 px-3 py-1 text-[11px] font-bold text-amber-700"
-                      }
-                    >
-                      {tx.status}
-                    </span>
-                  </td>
-                  <td className="px-5 py-4">
-                    <Link
-                      href="/admin/laporan"
-                      className="inline-block rounded-lg border border-neutral-200 px-3.5 py-1.5 text-xs font-semibold text-neutral-600 transition hover:bg-neutral-50 hover:text-neutral-900"
-                    >
-                      Detail
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      {/* Aktivitas login */}
-      <section>
-        <div className="mb-4">
-          <h2 className="text-sm font-bold text-neutral-900">
-            Aktivitas Login
-          </h2>
-          <p className="mt-1 text-xs text-neutral-400">
-            Riwayat aktivitas login admin terbaru.
-          </p>
-        </div>
-
-        {activityLog.length === 0 ? (
-          <div className="rounded-2xl bg-white p-8 text-center text-xs text-neutral-400 shadow-sm ring-1 ring-neutral-200/70">
-            Belum ada aktivitas login tercatat.
+        {transactions.length === 0 ? (
+          <div className="px-5 py-10 text-center text-xs text-neutral-400">
+            Belum ada transaksi tercatat.
           </div>
         ) : (
-          <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-neutral-200/70">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-neutral-50 text-[10px] uppercase tracking-wide text-neutral-400">
-                  <tr>
-                    <th className="px-5 py-3 font-semibold">Waktu</th>
-                    <th className="px-5 py-3 font-semibold">Email</th>
-                    <th className="px-5 py-3 font-semibold">Status</th>
-                    <th className="hidden px-5 py-3 font-semibold sm:table-cell">
-                      IP
-                    </th>
-                    <th className="hidden px-5 py-3 font-semibold md:table-cell">
-                      Perangkat
-                    </th>
-                  </tr>
-                </thead>
+          <div
+            tabIndex={0}
+            role="region"
+            aria-labelledby="recent-tx-heading"
+            className="tx-table-wrapper focus:outline-none focus-visible:ring-2 focus-visible:ring-grove-600/40"
+          >
+            <table className="tx-table text-left">
+              <thead>
+                <tr className="border-b border-neutral-200 bg-neutral-50/95 text-[11px] font-semibold tracking-wider text-neutral-500 uppercase">
+                  <th scope="col" className="border-b border-neutral-200 px-5 py-2.5">
+                    Kode Booking
+                  </th>
+                  <th scope="col" className="border-b border-neutral-200 px-5 py-2.5">
+                    Pemesan
+                  </th>
+                  <th scope="col" className="border-b border-neutral-200 px-5 py-2.5">
+                    Paket
+                  </th>
+                  <th scope="col" className="border-b border-neutral-200 px-5 py-2.5">
+                    Jadwal
+                  </th>
+                  <th
+                    scope="col"
+                    className="border-b border-neutral-200 px-5 py-2.5 text-right"
+                  >
+                    Nominal
+                  </th>
+                  <th scope="col" className="border-b border-neutral-200 px-5 py-2.5">
+                    Status
+                  </th>
+                  <th
+                    scope="col"
+                    className="border-b border-neutral-200 px-5 py-2.5 text-right"
+                  >
+                    Tindakan
+                  </th>
+                </tr>
+              </thead>
 
-                <tbody className="divide-y divide-neutral-100">
-                  {activityLog.map((log, i) => (
-                    <tr key={`${log.at}-${i}`} className="text-neutral-600">
-                      <td className="whitespace-nowrap px-5 py-3 font-medium text-neutral-800">
-                        {log.at}
+              <tbody className="divide-y divide-neutral-200/70">
+                {transactions.map((tx) => {
+                  const actionHref =
+                    tx.status === "Pending"
+                      ? "/admin/pembayaran"
+                      : "/admin/pemesanan";
+                  const st = STATUS_STYLE[tx.status];
+                  return (
+                    <tr
+                      key={tx.id}
+                      className="text-[13px] text-neutral-600 transition hover:bg-neutral-50/60"
+                    >
+                      <th
+                        scope="row"
+                        className="px-5 py-3 text-left font-mono text-xs font-medium text-neutral-800"
+                      >
+                        {tx.id}
+                      </th>
+                      <td className="px-5 py-3 font-medium text-neutral-900">
+                        {tx.name}
                       </td>
-                      <td className="px-5 py-3">{log.email}</td>
+                      <td className="px-5 py-3">{tx.paket}</td>
+                      <td className="whitespace-nowrap px-5 py-3 tabular-nums">
+                        {tx.date}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3 text-right font-semibold text-neutral-950 tabular-nums">
+                        {formatRupiah(tx.total)}
+                      </td>
                       <td className="px-5 py-3">
                         <span
-                          className={
-                            log.status === "berhasil"
-                              ? "rounded-full bg-grove-100 px-2.5 py-1 text-[10px] font-bold text-grove-700"
-                              : "rounded-full bg-red-50 px-2.5 py-1 text-[10px] font-bold text-red-600"
-                          }
+                          className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-[11px] font-semibold ${st.badge}`}
                         >
-                          {log.status}
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${st.dot}`}
+                          />
+                          {tx.status}
                         </span>
                       </td>
-                      <td className="hidden px-5 py-3 sm:table-cell">
-                        {log.ip}
-                      </td>
-                      <td className="hidden max-w-[220px] truncate px-5 py-3 md:table-cell">
-                        {log.ua}
+                      <td className="px-5 py-3 text-right">
+                        <Link
+                          href={actionHref}
+                          className="inline-block rounded-lg border border-neutral-200 px-2.5 py-1 text-xs font-semibold text-neutral-700 transition hover:border-neutral-300 hover:bg-white hover:text-neutral-950"
+                        >
+                          {tx.status === "Pending" ? "Verifikasi" : "Rincian"}
+                        </Link>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

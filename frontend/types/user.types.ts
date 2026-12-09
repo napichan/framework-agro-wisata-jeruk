@@ -1,5 +1,5 @@
-export type UserRole = "User" | "Staf Kebun" | "Admin";
-export type UserStatus = "Aktif" | "Nonaktif";
+export type UserRole = "User" | "Admin";
+export type UserStatus = "Aktif" | "Nonaktif" | "Diblokir";
 
 export type UserRoleFilter = "Semua Role" | UserRole;
 export type UserStatusFilter = "Semua Status" | UserStatus;
@@ -10,10 +10,8 @@ export type AdminUser = {
   email: string;
   role: UserRole;
   status: UserStatus;
-  /** Mis. "Hari ini, 07:45 WIB" atau "Sedang Online" */
+  /** Diambil dari sesi login terakhir di database; "-" bila belum pernah login. */
   lastLogin: string;
-  /** Mis. "Mobile App (Android)" */
-  lastDevice: string;
   /** Tanda centang untuk admin terverifikasi (sesuai design). */
   verified?: boolean;
 };

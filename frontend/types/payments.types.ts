@@ -9,13 +9,8 @@ export type Payment = {
   date: string; // "28 Okt 2024"
   time: string; // "09:15 WIB"
   customer: string;
-  /** Nomor WhatsApp tidak tersedia di database; bersifat opsional. */
-  wa?: string;
   paket: string;
   bank: string;
-  /** Data pengirim transfer tidak tersedia di database; opsional. */
-  senderName?: string;
-  senderAccount?: string;
   /** Catatan kecil di bawah info transfer (oranye). */
   infoNote?: string;
   nominal: number;
@@ -23,21 +18,22 @@ export type Payment = {
   hasSlip: boolean;
   /** Path berkas bukti transfer di server (opsional). */
   proofPath?: string;
-  /** Penanda sudah ditandai QR (khusus status Diverifikasi, state sisi klien). */
-  paid?: boolean;
+  /** Nama admin yang memverifikasi/menolak (dari kolom verified_by). */
+  verifiedBy?: string;
+  /** Waktu verifikasi/penolakan (ISO) untuk statistik hari ini. */
+  verifiedAt?: string;
 };
+
 
 export type PaymentStats = {
   menungguCount: number;
   menungguTotal: number;
   verifiedCount: number;
   verifiedTotal: number;
+  verifiedTodayCount: number;
+  verifiedTodayTotal: number;
   rejectedCount: number;
+  rejectedTotal: number;
   totalCount: number;
 };
 
-export type DestinationAccount = {
-  bank: string;
-  number: string;
-  owner: string;
-};

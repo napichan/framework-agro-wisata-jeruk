@@ -1,94 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { usersService, type UserStats } from "@/services/users.service";
 import type {
   AdminUser,
   UserModalMode,
   UserModalState,
-  UserRole,
   UserRoleFilter,
   UserStatusFilter,
 } from "@/types/user.types";
 
 const PAGE_SIZE = 7; // sesuai design: "Menampilkan 1-7 dari ... pengguna"
 
-type ApiUser = {
-  id: number;
-  name: string;
-  email: string;
-  role: "admin" | "user";
-  status: "active" | "inactive" | "blocked";
-  created_at: string;
-  updated_at: string;
-};
-
-type UsersResponse = {
-  data: ApiUser[];
-  pagination: {
-    page: number;
-    limit: number;
-    total: number;
-    totalPages: number;
-  };
-};
-
-type StatsResponse = {
-  data: {
-    admin: number;
-    user: number;
-    total: number;
-    inactive: number;
-  };
-};
-
-export type UserStats = {
-  total: number;
-  wisatawan: number;
-  nonaktif: number;
-  admin: number;
-};
-
-const ROLE_LABEL: Record<ApiUser["role"], UserRole> = {
-  user: "User",
-  admin: "Admin",
-};
-
-const STATUS_LABEL: Record<ApiUser["status"], "Aktif" | "Nonaktif"> = {
-  active: "Aktif",
-  inactive: "Nonaktif",
-  blocked: "Nonaktif",
-};
-
-function mapUser(row: ApiUser): AdminUser {
-  return {
-    id: String(row.id),
-    name: row.name,
-    email: row.email,
-    role: ROLE_LABEL[row.role],
-    status: STATUS_LABEL[row.status],
-    // Riwayat login/perangkat belum tersimpan di database.
-    lastLogin: "-",
-    lastDevice: "-",
-    verified: row.role === "admin",
-  };
-}
-
 const ROLE_OPTIONS: UserRoleFilter[] = ["Semua Role", "User", "Admin"];
 
-const STATUS_OPTIONS: UserStatusFilter[] = ["Semua Status", "Aktif", "Nonaktif"];
-
-function roleParam(role: UserRoleFilter): string {
-  if (role === "User") return "user";
-  if (role === "Admin") return "admin";
-  return "";
-}
-
-function statusParam(status: UserStatusFilter): string {
-  if (status === "Aktif") return "active";
-  if (status === "Nonaktif") return "inactive,blocked";
-  return "";
-}
+const STATUS_OPTIONS: UserStatusFilter[] = [
+  "Semua Status",
+  "Aktif",
+  "Nonaktif",
+  "Diblokir",
+];
 
 function errorMessage(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
@@ -108,14 +39,7 @@ export function useUserStats() {
 
   const load = useCallback(async () => {
     try {
-      const res = await apiFetch<StatsResponse>("/api/admin/users/stats");
-
-      setStats({
-        total: res.data.total,
-        wisatawan: res.data.user,
-        nonaktif: res.data.inactive,
-        admin: res.data.admin,
-      });
+      setStats(await usersService.stats());
     } catch (err) {
       setError(errorMessage(err, "Gagal memuat statistik pengguna."));
     } finally {
@@ -124,7 +48,12 @@ export function useUserStats() {
   }, []);
 
   useEffect(() => {
-    load();
+    // Jalankan lewat microtask supaya setState di dalam load() tidak terjadi
+    // sinkron di body effect (memicu render berantai).
+    void (async () => {
+      await Promise.resolve();
+      await load();
+    })();
   }, [load]);
 
   return { stats, loading, error, reload: load };
@@ -147,31 +76,25 @@ export function useUser() {
   const [status, setStatus] = useState<UserStatusFilter>("Semua Status");
   const [page, setPage] = useState(1);
   const [modal, setModal] = useState<UserModalState>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setError(null);
 
-    const params = new URLSearchParams({
-      page: String(page),
-      limit: String(PAGE_SIZE),
-    });
-
-    const query = search.trim();
-    const roleValue = roleParam(role);
-    const statusValue = statusParam(status);
-
-    if (query) params.set("search", query);
-    if (roleValue) params.set("role", roleValue);
-    if (statusValue) params.set("status", statusValue);
-
     try {
-      const res = await apiFetch<UsersResponse>(`/api/admin/users?${params}`);
+      const res = await usersService.list({
+        page,
+        limit: PAGE_SIZE,
+        search,
+        role,
+        status,
+      });
 
-      setUsers(res.data.map(mapUser));
+      setUsers(res.users);
       setPagination({
-        page: res.pagination.page,
-        totalPages: res.pagination.totalPages,
-        total: res.pagination.total,
+        page: res.page,
+        totalPages: res.totalPages,
+        total: res.total,
       });
     } catch (err) {
       setError(errorMessage(err, "Gagal memuat data pengguna."));
@@ -182,9 +105,8 @@ export function useUser() {
 
   // Jeda singkat supaya mengetik tidak membanjiri request.
   useEffect(() => {
-    setLoading(true);
-
     const timer = setTimeout(() => {
+      setLoading(true);
       load();
     }, 300);
 
@@ -231,20 +153,12 @@ export function useUser() {
     setError(null);
 
     try {
-      await apiFetch(`/api/admin/users/${updated.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          name: updated.name,
-          email: updated.email,
-          role: updated.role === "Admin" ? "admin" : "user",
-        }),
-      });
-
-      await apiFetch(`/api/admin/users/${updated.id}/status`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          status: updated.status === "Aktif" ? "active" : "inactive",
-        }),
+      await usersService.update({
+        id: updated.id,
+        name: updated.name,
+        email: updated.email,
+        role: updated.role,
+        status: updated.status,
       });
 
       setModal(null);
@@ -254,41 +168,24 @@ export function useUser() {
     }
   }
 
-  function exportCsv() {
-    const header = [
-      "ID",
-      "Nama",
-      "Email",
-      "Role",
-      "Status",
-      "Terakhir Login",
-      "Perangkat",
-    ];
+  async function deleteUser(id: string): Promise<boolean> {
+    setError(null);
+    setDeletingId(id);
 
-    const rows = users.map((user) =>
-      [
-        user.id,
-        user.name,
-        user.email,
-        user.role,
-        user.status,
-        user.lastLogin ?? "-",
-        user.lastDevice ?? "-",
-      ]
-        .map((cell) => `"${String(cell).replace(/"/g, '""')}"`)
-        .join(","),
-    );
-
-    const csv = [header.join(","), ...rows].join("\n");
-    const blob = new Blob([`\uFEFF${csv}`], {
-      type: "text/csv;charset=utf-8;",
-    });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "manajemen-user.csv";
-    link.click();
-    URL.revokeObjectURL(url);
+    try {
+      await usersService.remove(id);
+      if (users.length === 1 && page > 1) {
+        setPage((p) => Math.max(1, p - 1));
+      } else {
+        await load();
+      }
+      return true;
+    } catch (err) {
+      setError(errorMessage(err, "Gagal menghapus pengguna."));
+      return false;
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return {
@@ -319,13 +216,13 @@ export function useUser() {
     pageNumbers,
     setPage,
 
-    // modal
+    // modal & hapus
     modal,
     openModal,
     closeModal,
     saveUser,
-
-    // export (baris halaman aktif)
-    exportCsv,
+    deleteUser,
+    deletingId,
+    clearError: () => setError(null),
   };
 }

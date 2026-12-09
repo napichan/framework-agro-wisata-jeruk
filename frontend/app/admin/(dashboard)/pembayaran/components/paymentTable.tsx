@@ -1,6 +1,7 @@
 "use client";
 
-import { rupiah, usePayments, waLink } from "@/hooks/usePayments";
+import Link from "next/link";
+import { rupiah, usePayments } from "@/hooks/usePayments";
 import type { PaymentStatus } from "@/types/payments.types";
 import {
   IconCalendar,
@@ -11,9 +12,7 @@ import {
   IconDots,
   IconEye,
   IconReceipt,
-  IconRefresh,
   IconSearch,
-  IconWhatsApp,
 } from "@/components/ui/icons";
 import RejectModal from "./rejectModal";
 import SlipModal from "./slipModal";
@@ -27,7 +26,6 @@ const STATUS_STYLE: Record<PaymentStatus, { dot: string; text: string }> = {
 export default function PaymentTable() {
   const {
     stats,
-    destinationAccounts,
     statusFilters,
     paketOptions,
     visible,
@@ -45,12 +43,10 @@ export default function PaymentTable() {
     setPage,
     approve,
     reopen,
-    toggleQr,
-    isQrMarked,
     loading,
     error,
-    refreshing,
     lastRefresh,
+    refreshing,
     handleRefresh,
     slipFor,
     setSlipFor,
@@ -83,14 +79,14 @@ export default function PaymentTable() {
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 text-neutral-500">
+        <div className="flex items-center gap-3 text-neutral-500">
+          <div className="flex items-center gap-2">
             <IconCalendar className="h-4 w-4 text-neutral-400" />
 
             <div className="leading-tight">
-              <p className="text-xs font-bold text-neutral-700">28 Okt 2024</p>
+              <p className="text-xs font-bold text-neutral-700">Hari Ini</p>
               <p className="text-[10px] text-neutral-400">
-                {lastRefresh ? `Diperbarui ${lastRefresh}` : "(Hari Ini)"}
+                {lastRefresh ? `Diperbarui ${lastRefresh}` : "Memuat..."}
               </p>
             </div>
           </div>
@@ -99,12 +95,9 @@ export default function PaymentTable() {
             type="button"
             onClick={handleRefresh}
             disabled={refreshing}
-            className="flex items-center gap-2 rounded-xl bg-grove-700 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-grove-800 disabled:cursor-not-allowed disabled:opacity-70"
+            className="rounded-lg border border-neutral-200 bg-white px-3 py-1.5 text-[11px] font-bold text-neutral-600 transition hover:bg-neutral-50 disabled:opacity-50"
           >
-            <IconRefresh
-              className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`}
-            />
-            {refreshing ? "Memperbarui..." : "Segarkan Data"}
+            {refreshing ? "Memuat..." : "Muat ulang"}
           </button>
         </div>
       </div>
@@ -142,14 +135,14 @@ export default function PaymentTable() {
           </div>
 
           <p className="mt-3 text-2xl font-extrabold text-neutral-900">
-            {stats.verifiedCount}
+            {stats.verifiedTodayCount}
             <span className="ml-1.5 text-xs font-semibold text-neutral-400">
               Transaksi
             </span>
           </p>
 
           <p className="mt-1 text-[11px] font-semibold text-grove-600">
-            Total {rupiah(stats.verifiedTotal)} lunas
+            Total {rupiah(stats.verifiedTodayTotal)} lunas
           </p>
         </div>
 
@@ -174,35 +167,28 @@ export default function PaymentTable() {
           </p>
         </div>
 
-        {/* Rekening tujuan aktif */}
+        {/* Total transaksi */}
         <div className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200/70">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[10px] font-bold uppercase tracking-wide text-grove-600">
-              Rekening Tujuan Aktif
+              Total Transaksi
             </p>
             <IconCheck className="h-4 w-4 text-grove-400" />
           </div>
 
-          <ul className="mt-3 space-y-1.5">
-            {destinationAccounts.map((account) => (
-              <li key={account.number} className="flex items-start gap-2">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-grove-500" />
+          <p className="mt-3 text-2xl font-extrabold text-neutral-900">
+            {stats.totalCount}
+            <span className="ml-1.5 text-xs font-semibold text-neutral-400">
+              Pembayaran
+            </span>
+          </p>
 
-                <span className="text-[11px] leading-4 text-neutral-600">
-                  <span className="font-bold text-neutral-800">
-                    {account.bank}
-                  </span>{" "}
-                  {account.number}
-                  <span className="block text-neutral-400">
-                    a.n {account.owner}
-                  </span>
-                </span>
-              </li>
-            ))}
-          </ul>
+          <p className="mt-1 text-[11px] font-semibold text-grove-600">
+            {stats.verifiedCount} terverifikasi • {stats.rejectedCount} ditolak
+          </p>
 
           <p className="mt-2 text-[10px] text-neutral-400">
-            Semua rekening terverifikasi
+            Data langsung dari tabel payments
           </p>
         </div>
       </section>
@@ -218,8 +204,8 @@ export default function PaymentTable() {
               type="search"
               value={query}
               onChange={(event) => changeQuery(event.target.value)}
-              placeholder="Cari nama pemesan, no. WA, atau ID..."
-              aria-label="Cari nama pemesan, nomor WhatsApp, atau ID transaksi"
+              placeholder="Cari nama pemesan, kode booking, atau ID..."
+              aria-label="Cari nama pemesan, kode booking, atau ID transaksi"
               className="w-full rounded-xl border border-neutral-200 bg-white py-2.5 pl-10 pr-4 text-sm text-neutral-800 outline-none transition placeholder:text-neutral-400 focus:border-grove-500 focus:ring-2 focus:ring-grove-500/20"
             />
           </div>
@@ -266,6 +252,17 @@ export default function PaymentTable() {
         </div>
       </div>
 
+      {/* Pesan error aksi/permintaan ditampilkan sebagai banner supaya data
+          yang sudah termuat tidak ikut hilang. */}
+      {error ? (
+        <div
+          role="alert"
+          className="rounded-xl bg-red-50 px-4 py-3 text-xs font-medium text-red-600 ring-1 ring-red-100"
+        >
+          {error}
+        </div>
+      ) : null}
+
       {/* ================= TABEL ================= */}
       <div className="overflow-hidden rounded-2xl bg-white shadow-sm ring-1 ring-neutral-200/70">
         <div className="overflow-x-auto">
@@ -279,7 +276,7 @@ export default function PaymentTable() {
                 <th className="px-5 py-3.5 font-semibold">
                   Pemesan / Paket Wisata
                 </th>
-                <th className="px-5 py-3.5 font-semibold">Info Transfer</th>
+                <th className="px-5 py-3.5 font-semibold">Metode Bayar</th>
                 <th className="px-5 py-3.5 font-semibold">Nominal Transfer</th>
                 <th className="px-5 py-3.5 font-semibold">Bukti Slip</th>
                 <th className="px-5 py-3.5 font-semibold">Status</th>
@@ -290,13 +287,13 @@ export default function PaymentTable() {
             </thead>
 
             <tbody className="divide-y divide-neutral-100">
-              {loading || error ? (
+              {loading ? (
                 <tr>
                   <td
                     colSpan={8}
                     className="px-5 py-14 text-center text-sm text-neutral-400"
                   >
-                    {error ?? "Memuat data pembayaran..."}
+                    Memuat data pembayaran...
                   </td>
                 </tr>
               ) : visible.length > 0 ? (
@@ -332,17 +329,20 @@ export default function PaymentTable() {
                         </span>
                       </td>
 
-                      {/* Info transfer */}
+                      {/* Metode bayar */}
                       <td className="px-5 py-4">
                         <p className="font-bold text-brand-600">
                           {payment.bank}
                         </p>
-                        <p className="font-medium text-neutral-700">
-                          {payment.senderName}
-                        </p>
                         <p className="text-[11px] text-neutral-400">
-                          {payment.senderAccount}
+                          {payment.bookingCode}
                         </p>
+
+                        {payment.verifiedBy ? (
+                          <p className="mt-1 text-[11px] text-neutral-400">
+                            oleh {payment.verifiedBy}
+                          </p>
+                        ) : null}
 
                         {payment.infoNote ? (
                           <p className="mt-1 max-w-[190px] text-[11px] leading-4 text-amber-600">
@@ -417,20 +417,13 @@ export default function PaymentTable() {
 
                           {payment.status === "Diverifikasi" ? (
                             <>
-                              <button
-                                type="button"
-                                onClick={() => toggleQr(payment.id)}
-                                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-bold transition ${
-                                  isQrMarked(payment.id)
-                                    ? "bg-grove-50 text-grove-600 ring-1 ring-grove-200"
-                                    : "border border-grove-300 text-grove-700 hover:bg-grove-50"
-                                }`}
+                              <Link
+                                href="/admin/tiket"
+                                className="flex items-center gap-1.5 rounded-lg border border-grove-300 px-3 py-1.5 text-[11px] font-bold text-grove-700 transition hover:bg-grove-50"
                               >
                                 <IconCheck className="h-3.5 w-3.5" />
-                                {isQrMarked(payment.id)
-                                  ? "QR Ditandai"
-                                  : "Tandai QR"}
-                              </button>
+                                Lihat Tiket
+                              </Link>
 
                               <button
                                 type="button"
@@ -445,15 +438,12 @@ export default function PaymentTable() {
 
                           {payment.status === "Ditolak" ? (
                             <>
-                              <a
-                                href={waLink(payment.wa)}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="flex items-center gap-1.5 rounded-lg border border-grove-300 px-3 py-1.5 text-[11px] font-bold text-grove-700 transition hover:bg-grove-50"
+                              <Link
+                                href="/admin/pemesanan"
+                                className="rounded-lg border border-grove-300 px-3 py-1.5 text-[11px] font-bold text-grove-700 transition hover:bg-grove-50"
                               >
-                                <IconWhatsApp className="h-3.5 w-3.5" />
-                                Chat WA
-                              </a>
+                                Detail Pesanan
+                              </Link>
 
                               <button
                                 type="button"
@@ -489,24 +479,13 @@ export default function PaymentTable() {
                                 Lihat Slip
                               </button>
 
-                              <a
-                                href={waLink(payment.wa)}
-                                target="_blank"
-                                rel="noreferrer"
+                              <Link
+                                href={`/admin/pemesanan?search=${encodeURIComponent(payment.bookingCode)}`}
                                 className="flex w-full items-center gap-2 px-3.5 py-2 text-xs font-semibold text-neutral-600 transition hover:bg-neutral-50"
                               >
-                                <IconWhatsApp className="h-3.5 w-3.5" />
-                                Chat WA
-                              </a>
-
-                              <button
-                                type="button"
-                                onClick={() => reopen(payment.id)}
-                                className="flex w-full items-center gap-2 px-3.5 py-2 text-left text-xs font-semibold text-neutral-600 transition hover:bg-neutral-50"
-                              >
-                                <IconRefresh className="h-3.5 w-3.5" />
-                                Cek Ulang
-                              </button>
+                                <IconEye className="h-3.5 w-3.5" />
+                                Detail Pesanan
+                              </Link>
                             </div>
                           </>
                         ) : null}
@@ -522,7 +501,9 @@ export default function PaymentTable() {
                   >
                     {loading
                       ? "Memuat data pembayaran..."
-                      : error ?? "Tidak ada pembayaran yang cocok dengan filtermu."}
+                      : error
+                        ? "Data pembayaran gagal dimuat."
+                        : "Tidak ada pembayaran yang cocok dengan filtermu."}
                   </td>
                 </tr>
               )}
@@ -579,7 +560,11 @@ export default function PaymentTable() {
 
       {/* ================= MODAL ================= */}
       {slipFor ? (
-        <SlipModal payment={slipFor} onClose={() => setSlipFor(null)} />
+        <SlipModal
+          key={slipFor.id}
+          payment={slipFor}
+          onClose={() => setSlipFor(null)}
+        />
       ) : null}
 
       {rejectFor ? (

@@ -146,6 +146,7 @@ export default function UserModal({
                 >
                   <option>Aktif</option>
                   <option>Nonaktif</option>
+                  <option>Diblokir</option>
                 </select>
               </div>
             </div>
@@ -157,7 +158,6 @@ export default function UserModal({
               ["Role", user.role],
               ["Status", user.status],
               ["Terakhir login", user.lastLogin],
-              ["Perangkat", user.lastDevice],
             ].map(([label, value]) => (
               <div
                 key={label}

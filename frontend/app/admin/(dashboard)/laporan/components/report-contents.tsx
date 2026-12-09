@@ -45,6 +45,7 @@ type StatCard = {
   chipClass: string;
   icon: typeof IconDocument;
   iconClass: string;
+  action?: { label: string; onClick: () => void };
 };
 
 export default function ReportContents() {
@@ -69,7 +70,7 @@ export default function ReportContents() {
     totalPages,
     pageNumbers,
     setPage,
-    exportCsv,
+    exportExcel,
     exportPdf,
   } = useReports();
 
@@ -77,8 +78,8 @@ export default function ReportContents() {
     {
       label: "Total Transaksi",
       value: String(stats.total),
-      sub: "↑ 7,2% dari bulan lalu",
-      chip: "+7,2%",
+      sub: "Seluruh transaksi pada periode ini",
+      chip: `${stats.total} trx`,
       chipClass: "bg-grove-100 text-grove-700",
       icon: IconDocument,
       iconClass: "bg-brand-100 text-brand-600",
@@ -86,11 +87,12 @@ export default function ReportContents() {
     {
       label: "Total Pendapatan",
       value: rupiah(stats.revenue),
-      sub: "Target bulanan Rp 15 Jt",
-      chip: "+16%",
+      sub: "Total pembayaran terverifikasi",
+      chip: "Lunas",
       chipClass: "bg-grove-100 text-grove-700",
       icon: IconDownload,
       iconClass: "bg-brand-100 text-brand-600",
+      action: { label: "Unduh laporan Excel", onClick: exportExcel },
     },
     {
       label: "Terverifikasi",
@@ -117,16 +119,9 @@ export default function ReportContents() {
       {/* ================= HEADER ================= */}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-2xl font-extrabold tracking-tight text-neutral-900">
-              Laporan
-            </h1>
-
-            <span className="flex items-center gap-1.5 rounded-full bg-grove-100 px-2.5 py-1 text-[11px] font-bold text-grove-700">
-              <span className="h-1.5 w-1.5 rounded-full bg-grove-500" />
-              Data Live
-            </span>
-          </div>
+          <h1 className="text-2xl font-extrabold tracking-tight text-neutral-900">
+            Laporan
+          </h1>
 
           <p className="mt-1.5 max-w-2xl text-sm text-neutral-400">
             Rekap pendapatan dan riwayat transaksi agrowisata periode berjalan
@@ -182,7 +177,7 @@ export default function ReportContents() {
 
             <button
               type="button"
-              onClick={exportCsv}
+              onClick={exportExcel}
               className="flex items-center gap-2 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-bold text-neutral-700 transition hover:border-neutral-300 hover:bg-neutral-50"
             >
               <IconDownload className="h-4 w-4 text-grove-600" />
@@ -203,11 +198,23 @@ export default function ReportContents() {
               className="rounded-2xl bg-white p-5 shadow-sm ring-1 ring-neutral-200/70"
             >
               <div className="flex items-center justify-between gap-3">
-                <span
-                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.iconClass}`}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
+                {card.action ? (
+                  <button
+                    type="button"
+                    onClick={card.action.onClick}
+                    title={card.action.label}
+                    aria-label={card.action.label}
+                    className={`flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl transition hover:brightness-95 ${card.iconClass}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </button>
+                ) : (
+                  <span
+                    className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.iconClass}`}
+                  >
+                    <Icon className="h-4 w-4" />
+                  </span>
+                )}
 
                 <span
                   className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${card.chipClass}`}
