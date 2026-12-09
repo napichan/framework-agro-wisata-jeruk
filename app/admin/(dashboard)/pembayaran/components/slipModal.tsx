@@ -1,5 +1,9 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
 import { rupiah } from "@/hooks/usePayments";
-import { proofUrl } from "@/services/payments.service";
+import { fetchPaymentProof } from "@/services/payments.service";
 import type { Payment } from "@/types/payments.types";
 
 export default function SlipModal({
@@ -9,7 +13,46 @@ export default function SlipModal({
   payment: Payment;
   onClose: () => void;
 }) {
-  const imageUrl = proofUrl(payment.proofPath);
+  const [objectUrl, setObjectUrl] = useState<string | null>(null);
+  const [isPdf, setIsPdf] = useState(false);
+  const [loading, setLoading] = useState(Boolean(payment.hasSlip));
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!payment.hasSlip) return;
+
+    let cancelled = false;
+    let url: string | null = null;
+
+    fetchPaymentProof(payment.id)
+      .then((blob) => {
+        if (cancelled) return;
+
+        url = URL.createObjectURL(blob);
+        setObjectUrl(url);
+        setIsPdf(
+          blob.type === "application/pdf" ||
+            payment.proofPath?.toLowerCase().endsWith(".pdf") === true
+        );
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Bukti pembayaran gagal dimuat."
+        );
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [payment.id, payment.hasSlip, payment.proofPath]);
 
   return (
     <div
@@ -41,14 +84,30 @@ export default function SlipModal({
           </button>
         </div>
 
-        {imageUrl ? (
+        {loading ? (
+          <p className="mt-4 rounded-xl bg-neutral-50 p-4 text-center text-xs font-medium text-neutral-500">
+            Memuat bukti pembayaran...
+          </p>
+        ) : error ? (
+          <p className="mt-4 rounded-xl bg-red-50 p-4 text-center text-xs font-medium text-red-500">
+            {error}
+          </p>
+        ) : objectUrl ? (
           <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={imageUrl}
-              alt={`Bukti transfer ${payment.bookingCode}`}
-              className="max-h-[420px] w-full object-contain"
-            />
+            {isPdf ? (
+              <iframe
+                src={objectUrl}
+                title={`Bukti transfer ${payment.bookingCode}`}
+                className="h-[420px] w-full"
+              />
+            ) : (
+              /* eslint-disable-next-line @next/next/no-img-element */
+              <img
+                src={objectUrl}
+                alt={`Bukti transfer ${payment.bookingCode}`}
+                className="max-h-[420px] w-full object-contain"
+              />
+            )}
           </div>
         ) : (
           <p className="mt-4 rounded-xl bg-red-50 p-4 text-center text-xs font-medium text-red-500">

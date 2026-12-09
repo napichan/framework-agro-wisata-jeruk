@@ -1,4 +1,4 @@
-import { apiFetch } from "@/lib/api";
+import { apiFetch, apiFetchBlob } from "@/lib/api";
 import type { Payment, PaymentStatus } from "@/types/payments.types";
 
 /* ==================== Tipe respons backend ==================== */
@@ -71,13 +71,12 @@ function mapPayment(row: ApiPayment): Payment {
   };
 }
 
-/** URL publik berkas bukti transfer (disajikan backend di /uploads). */
-export function proofUrl(path?: string): string | null {
-  if (!path) return null;
-  if (/^https?:\/\//i.test(path)) return path;
-
-  const base = process.env.NEXT_PUBLIC_API_URL ?? "";
-  return `${base}/${path.replace(/^\/+/, "")}`;
+/**
+ * Ambil berkas bukti transfer lewat endpoint admin yang terautentikasi.
+ * Bukti tidak lagi disajikan sebagai URL publik di /uploads.
+ */
+export async function fetchPaymentProof(id: string): Promise<Blob> {
+  return apiFetchBlob(`/api/admin/payments/${encodeURIComponent(id)}/proof`);
 }
 
 /* ==================== Service ==================== */

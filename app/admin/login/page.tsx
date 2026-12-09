@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { login, type LoginState } from "./actions";
 import { LogoMark } from "@/components/ui/icons";
 
@@ -10,6 +10,7 @@ const initialState: LoginState = {};
 
 export default function AdminLoginPage() {
   const [state, formAction, pending] = useActionState(login, initialState);
+  const [showPassword, setShowPassword] = useState(false);
 
   return (
     <main className="flex min-h-screen items-center justify-center bg-neutral-100 px-4 py-10">
@@ -98,15 +99,34 @@ export default function AdminLoginPage() {
                 <input
                   id="password"
                   name="password"
-                  type="password"
+                  type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   placeholder="Enter your Password"
                   className="w-full rounded-lg border border-neutral-200 px-3.5 py-2.5 pr-10 text-[13px] text-neutral-900 placeholder:text-neutral-300 outline-none transition focus:border-grove-500 focus:ring-2 focus:ring-grove-500/20"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                  className="absolute inset-y-0 right-0 flex items-center px-3 text-neutral-400 transition hover:text-neutral-600"
+                >
+                  {showPassword ? (
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                      <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                      <line x1="1" y1="1" x2="23" y2="23" />
+                    </svg>
+                  ) : (
+                    <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  )}
+                </button>
               </div>
             </div>
 
-            {/* Remember me + Forgot password */}
+            {/* Remember me */}
             <div className="flex items-center justify-between">
               <label className="flex cursor-pointer items-center gap-2 text-[11px] text-neutral-500">
                 <input
@@ -116,12 +136,6 @@ export default function AdminLoginPage() {
                 />
                 Remember login
               </label>
-              <Link
-                href="#"
-                className="text-[11px] font-semibold text-grove-600 transition hover:text-grove-700"
-              >
-                Forgot Password?
-              </Link>
             </div>
 
             {/* Tombol login */}
